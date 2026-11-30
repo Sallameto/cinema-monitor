@@ -289,8 +289,9 @@ if detail_url and "movie-details/" in detail_url.lower():
     if showtimes_url and not state["availability_sent"]:
         message = (
             "اتفتح الحجز لفيلم Avengers: Doomsday "
-            "على Galaxy Cinema Tanta. فيه مواعيد بروابط حجز:\n"
-            + showtimes_url
+            "على Galaxy Cinema Tanta. فيه مواعيد متاحة، "
+            "اختار اليوم والحفلة من صفحة الفيلم:\n"
+            + detail_url
         )
         if maintenance:
             message += (
