@@ -1,5 +1,6 @@
 {
   "appearance_sent": true,
-  "booking_sent": false,
+  "booking_sent": true,
+  "availability_sent": true,
   "coming_soon_sent": false
 }
