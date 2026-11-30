@@ -324,9 +324,9 @@ elif not booking and state["booking_sent"]:
     state["booking_sent"] = False
 
 # Alert 3: showtimes with booking links appear on the movie's page.
-# The user wants this alert as soon as showtimes open; if the site
-# is showing its maintenance modal at the same time, say so in the
-# same alert instead of holding it back.
+# The user wants this alert as soon as showtimes open, always with the
+# movie page link; a maintenance note is added only when there is
+# evidence that online booking is actually blocked right now.
 detail_url = found["detail_url"] if found else None
 
 if detail_url and "movie-details/" in detail_url.lower():
