@@ -15,6 +15,7 @@ PAGES = {
 }
 TARGET = "avengers doomsday"
 STATE_FILE = Path("state.json")
+MOVIE_URL = urljoin(BASE, "movie-details/avengers-doomsday-infinity-vision-sx-4dx.html")
 
 # Set DRY_RUN=1 to test without Telegram: alerts are printed, not sent.
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
@@ -58,7 +59,19 @@ def notify(message):
         return
     response = session.post(
         f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-        json={"chat_id": CHAT_ID, "text": message},
+        json={
+            "chat_id": CHAT_ID,
+            "text": message,
+            "reply_markup": {
+                "inline_keyboard": [
+                    [{"text": "🎬 افتح صفحة الفيلم", "url": MOVIE_URL}],
+                    [
+                        {"text": "📊 الحالة", "callback_data": "status"},
+                        {"text": "🔄 افحص دلوقتي", "callback_data": "check"},
+                    ],
+                ]
+            },
+        },
         timeout=20,
     )
     response.raise_for_status()
