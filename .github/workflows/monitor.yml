@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: cinema-monitor
+  group: cinema-monitor-check
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +42,7 @@ jobs:
           git add state.json
           if ! git diff --cached --quiet; then
             git commit -m "Save cinema alert state"
+            git pull --rebase
             git push
           fi
           
