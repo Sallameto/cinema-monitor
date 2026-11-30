@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: cinema-monitor
+  group: cinema-bot-commands
   cancel-in-progress: false
 
 jobs:
