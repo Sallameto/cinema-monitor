@@ -29,9 +29,19 @@ if not DRY_RUN and (not TOKEN or not CHAT_ID):
 session = requests.Session()
 session.headers.update({"User-Agent": "Mozilla/5.0"})
 
-# The maintenance modal (id="OnlineDown") is auto-shown on movie pages
-# while online booking is down. Its .show() call is the blocking signal.
+# The maintenance modal (id="OnlineDown") and its show() call are static
+# boilerplate: they are present on movie pages even while online booking
+# works, so their presence alone proves nothing. A real outage is detected
+# from what the site actually serves:
+#   - showtime links swapped for javascript:showtime_from_cinema()
+#     pseudo-links instead of real https showtime URLs, or
+#   - the showtime's booking page (booking-<id>) returning the
+#     "due to maintenance" notice instead of the checkout form.
 MAINTENANCE_MODAL_ID = "OnlineDown"
+MAINTENANCE_PHRASES = (
+    "due to maintenance",
+    "unable to process your booking",
+)
 
 
 def normalize(text):
@@ -158,15 +168,50 @@ def inspect_page(url):
     return None
 
 
+def page_says_maintenance(html):
+    """True when a page's visible text carries the outage notice."""
+    text = normalize(BeautifulSoup(html, "html.parser").get_text(" ", strip=True))
+    return any(normalize(phrase) in text for phrase in MAINTENANCE_PHRASES)
+
+
+def booking_page_down(showtime_url):
+    """Check whether a showtime's booking page is blocked by maintenance.
+
+    The seat-selection/checkout content for showtime-<id> is served by
+    booking-<id>. While online booking is down that page carries the
+    "due to maintenance" notice; while it works it carries the checkout
+    form and no notice. Returns True only on positive evidence.
+    """
+    parsed = urlparse(showtime_url)
+    name = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+    if not name.lower().startswith("showtime-"):
+        return False
+    booking_url = parsed._replace(
+        path=parsed.path.rstrip("/")[: -len(name)] + "booking-" + name[len("showtime-"):]
+    ).geturl()
+
+    try:
+        response = session.get(booking_url, timeout=30)
+        response.raise_for_status()
+    except requests.RequestException as error:
+        print(f"Could not check booking page {booking_url}: {error}")
+        return False
+
+    down = page_says_maintenance(response.text)
+    print(f"Booking page {booking_url}: " + ("maintenance" if down else "open"))
+    return down
+
+
 def check_booking_status(detail_url):
     """Open the movie's page and report real booking state.
 
     Returns (showtimes_url, maintenance):
       showtimes_url - first bookable showtime link, or None if the
         movie's page lists no showtimes yet.
-      maintenance   - True when the site auto-shows the maintenance
-        modal (OnlineDown) on the page, meaning checkout is blocked
-        even if showtimes are listed.
+      maintenance   - True only when there is evidence that online
+        booking is actually blocked right now: the page gated its
+        showtimes behind javascript:showtime_from_cinema(), or the
+        showtime's booking page serves the maintenance notice.
     Returns (None, None) when the page could not be checked.
     """
     try:
@@ -176,19 +221,15 @@ def check_booking_status(detail_url):
         print(f"Could not check booking page: {error}")
         return None, None
 
-    html = response.text
-    soup = BeautifulSoup(html, "html.parser")
-
-    maintenance = (
-        f'id="{MAINTENANCE_MODAL_ID}"' in html
-        and f"{MAINTENANCE_MODAL_ID}.show()" in html
-    )
+    soup = BeautifulSoup(response.text, "html.parser")
 
     showtimes = soup.select_one(".program_showtimes")
     showtime_links = []
+    gated_links = 0
     if showtimes:
         for a in showtimes.find_all("a", href=True):
-            href = urljoin(detail_url, a["href"])
+            raw = a["href"].strip()
+            href = urljoin(detail_url, raw)
             parsed = urlparse(href)
             # Only real, openable booking URLs qualify. The site
             # sometimes swaps showtime links for pseudo-links like
@@ -199,6 +240,16 @@ def check_booking_status(detail_url):
                 and "showtime" in parsed.path.lower()
             ):
                 showtime_links.append(href)
+            elif raw.lower().startswith("javascript:") and "showtime" in raw.lower():
+                gated_links += 1
+
+    if showtime_links:
+        maintenance = booking_page_down(showtime_links[0])
+    elif gated_links:
+        # Showtimes exist but every one is a gated pseudo-link.
+        maintenance = True
+    else:
+        maintenance = False
 
     return (
         showtime_links[0] if showtime_links else None
